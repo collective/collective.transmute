@@ -56,6 +56,63 @@ class TestIsValidPath:
         assert dropped["/public/private"] == 1
 
 
+class TestPrefixMatchesWholeSegments:
+    SIBLING = "/agendas/videoconferencia-presidencia-2020-04-03"
+    CHILD = "/agendas/videoconferencia/event-1"
+    EXACT = "/agendas/videoconferencia"
+
+    def test_drop_keeps_sibling_sharing_prefix(self):
+        dropped = {}
+        assert paths._is_valid_path(self.SIBLING, set(), {self.EXACT}, dropped) is True
+        assert dropped == {}
+
+    def test_drop_removes_child(self):
+        dropped = {self.EXACT: 0}
+        assert paths._is_valid_path(self.CHILD, set(), {self.EXACT}, dropped) is False
+        assert dropped[self.EXACT] == 1
+
+    def test_drop_removes_exact_path(self):
+        dropped = {self.EXACT: 0}
+        assert paths._is_valid_path(self.EXACT, set(), {self.EXACT}, dropped) is False
+        assert dropped[self.EXACT] == 1
+
+    def test_allowed_rejects_sibling_sharing_prefix(self):
+        dropped = {}
+        assert paths._is_valid_path(self.SIBLING, {self.EXACT}, set(), dropped) is False
+
+    def test_allowed_keeps_child(self):
+        dropped = {}
+        assert paths._is_valid_path(self.CHILD, {self.EXACT}, set(), dropped) is True
+
+    def test_allowed_keeps_exact_path(self):
+        dropped = {}
+        assert paths._is_valid_path(self.EXACT, {self.EXACT}, set(), dropped) is True
+
+    def test_trailing_slash_drop_behaves_like_no_slash(self):
+        dropped = {"/agendas/videoconferencia/": 0}
+        drop = {"/agendas/videoconferencia/"}
+        assert paths._is_valid_path(self.SIBLING, set(), drop, dropped) is True
+        assert paths._is_valid_path(self.CHILD, set(), drop, dropped) is False
+        assert paths._is_valid_path(self.EXACT, set(), drop, dropped) is False
+        # Attribution keeps the prefix as configured.
+        assert dropped["/agendas/videoconferencia/"] == 2
+
+    def test_trailing_slash_allowed_behaves_like_no_slash(self):
+        allowed = {"/agendas/videoconferencia/"}
+        assert paths._is_valid_path(self.CHILD, allowed, set(), {}) is True
+        assert paths._is_valid_path(self.EXACT, allowed, set(), {}) is True
+        assert paths._is_valid_path(self.SIBLING, allowed, set(), {}) is False
+
+    def test_root_allowed_allows_everything(self):
+        assert paths._is_valid_path("/", {"/"}, set(), {}) is True
+        assert paths._is_valid_path("/any/deep/path", {"/"}, set(), {}) is True
+
+    def test_root_drop_drops_everything(self):
+        dropped = {"/": 0}
+        assert paths._is_valid_path("/any/path", set(), {"/"}, dropped) is False
+        assert dropped["/"] == 1
+
+
 class TestProcessPathsNoFilters:
     async def test_keeps_item_when_no_filters(
         self, base_item, pipeline_state, patch_paths_filter

@@ -367,6 +367,12 @@ drop = []
 : List of path prefixes to exclude. Items under these prefixes are dropped.
   Default: `[]`
 
+A prefix matches on whole path segments: it matches the item at that path and every item below it,
+but not a sibling that only shares its first characters. With `drop = ["/agendas/videoconferencia"]`,
+`/agendas/videoconferencia/event` is dropped and `/agendas/videoconferencia-2020-04-03` is kept.
+A trailing `/` is ignored, so `/agendas/videoconferencia/` behaves like `/agendas/videoconferencia`,
+and the root prefix `/` matches every path.
+
 ```{list-table} Used by
 :header-rows: 1
 :widths: 60 40
@@ -593,10 +599,20 @@ album_view = "imageGallery"
 ```toml
 [steps.blobs]
 field_names = ["file", "image", "preview_image"]
+sanitize_filenames = false
 ```
 
 `field_names`
 : List of field names that contain blob data to be extracted as separate files.
+
+`sanitize_filenames`
+: When `true`, each blob is written to disk under a sanitized file name: lowercase ASCII, accents
+  removed, only `a-z`, `0-9`, `.`, `_` and `-` kept, and the extension kept in lowercase. For example,
+  `Ofício nº 183_2013 - TCU - 2ª Câmara.PDF` is written as `oficio-no-183_2013-tcu-2a-camara.pdf`.
+  If nothing usable is left of the name, the item id is used with the extension.
+  The `blob_path` in the exported metadata points to the sanitized file, while `filename`, the name
+  users see when they download the file, keeps the original name.
+  Default: `false`, so existing exports do not change.
 
 ```{list-table} Used by
 :header-rows: 1
