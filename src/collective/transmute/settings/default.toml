@@ -144,3 +144,4 @@ field_names = [
   "image",
   "preview_image",
 ]
+sanitize_filenames = false

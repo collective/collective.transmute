@@ -210,7 +210,9 @@ async def post_process(
                 file_utils.remove_data(data_folder, consoles)
                 debugger(f"Item {uid} dropped during post-processing")
                 continue
-            item_files = await file_utils.export_item(item, content_folder)
+            item_files = await file_utils.export_item(
+                item, content_folder, settings.sanitize_blob_filenames
+            )
             if is_new:
                 # This should not happen, but just in case we log it
                 debugger(f"New item found during post-processing: {item.get('UID')}")
@@ -304,7 +306,9 @@ async def pipeline(
                     path_transforms.append(
                         t.PipelineItemReport(**report_src, **dst_item)
                     )
-                    item_files = await file_utils.export_item(item, content_folder)
+                    item_files = await file_utils.export_item(
+                        item, content_folder, settings.sanitize_blob_filenames
+                    )
                     # Update metadata
                     data_file = item_files.data
                     metadata._blob_files_.extend(item_files.blob_files)

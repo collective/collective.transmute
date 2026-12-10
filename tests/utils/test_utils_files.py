@@ -183,6 +183,94 @@ class TestExportBlob:
         assert (content_path / "file" / "fallback-id").exists()
 
 
+class TestSanitizeFilename:
+    def test_legacy_name_with_accents_and_spaces(self):
+        result = files.sanitize_filename(
+            "Ofício nº 183_2013 - TCU - 2ª Câmara.PDF", "item-1"
+        )
+        assert result == "oficio-no-183_2013-tcu-2a-camara.pdf"
+
+    def test_keeps_separators_and_case_of_clean_name(self):
+        result = files.sanitize_filename(
+            "EST_Estatuto.Social.da.Codevasf_ATA.AGO.2026.04.17.pdf", "item-1"
+        )
+        assert result == "est_estatuto.social.da.codevasf_ata.ago.2026.04.17.pdf"
+
+    def test_falls_back_to_item_id_with_extension(self):
+        result = files.sanitize_filename("¿¡¡.PDF", "Item-ID")
+        assert result == "item-id.pdf"
+
+    def test_falls_back_when_stem_is_only_separators(self):
+        result = files.sanitize_filename("-_.png", "photo-9")
+        assert result == "photo-9.png"
+
+    def test_no_extension(self):
+        result = files.sanitize_filename("Relatório Final", "item-1")
+        assert result == "relatorio-final"
+
+
+class TestExportBlobSanitize:
+    LEGACY_NAME = "Ofício nº 183_2013 - TCU - 2ª Câmara.PDF"
+    SANITIZED = "oficio-no-183_2013-tcu-2a-camara.pdf"
+
+    async def _export(self, tmp_path, sanitize_filenames):
+        content_path = tmp_path / "content"
+        content_path.mkdir()
+        blob = {
+            "filename": self.LEGACY_NAME,
+            "data": b64encode(b"pdf bytes").decode("utf-8"),
+        }
+        result = await files.export_blob(
+            "file", blob, content_path, "item-1", sanitize_filenames
+        )
+        return content_path, result
+
+    async def test_off_keeps_original_name_on_disk(self, tmp_path):
+        content_path, result = await self._export(tmp_path, False)
+        assert (content_path / "file" / self.LEGACY_NAME).read_bytes() == b"pdf bytes"
+        assert result["blob_path"] == f"content/file/{self.LEGACY_NAME}"
+
+    async def test_on_writes_sanitized_name_and_blob_path(self, tmp_path):
+        content_path, result = await self._export(tmp_path, True)
+        assert (content_path / "file" / self.SANITIZED).read_bytes() == b"pdf bytes"
+        assert not (content_path / "file" / self.LEGACY_NAME).exists()
+        assert result["blob_path"] == f"content/file/{self.SANITIZED}"
+
+    async def test_on_keeps_filename_metadata(self, tmp_path):
+        _, result = await self._export(tmp_path, True)
+        assert result["filename"] == self.LEGACY_NAME
+
+    async def test_on_uses_item_id_fallback_when_no_usable_stem(self, tmp_path):
+        content_path = tmp_path / "content"
+        content_path.mkdir()
+        blob = {
+            "filename": "¿¡¡.PDF",
+            "data": b64encode(b"data").decode("utf-8"),
+        }
+        result = await files.export_blob("file", blob, content_path, "Item-ID", True)
+        assert (content_path / "file" / "item-id.pdf").exists()
+        assert result["blob_path"] == "content/file/item-id.pdf"
+
+
+class TestExportItemSanitize:
+    async def test_passes_sanitize_flag_to_blobs(self, tmp_path):
+        item = {
+            "UID": "uid-1",
+            "id": "item-1",
+            "title": "Item",
+            "_blob_files_": {
+                "file": {
+                    "filename": "Ofício.PDF",
+                    "data": b64encode(b"data").decode("utf-8"),
+                }
+            },
+        }
+        item_files = await files.export_item(item, tmp_path, sanitize_filenames=True)
+        assert item_files.blob_files == ["uid-1/file/oficio.pdf"]
+        assert (tmp_path / "uid-1" / "file" / "oficio.pdf").exists()
+        assert item["file"]["filename"] == "Ofício.PDF"
+
+
 class TestRemoveData:
     def test_removes_files(self, tmp_path):
         (tmp_path / "a.txt").write_text("a")

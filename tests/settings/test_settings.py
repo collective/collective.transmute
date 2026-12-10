@@ -29,3 +29,12 @@ def test_settings(transmute_settings, key: str, expected):
 
 def test_settings_is_debug_default(transmute_settings):
     assert transmute_settings.is_debug is False
+
+
+def test_settings_sanitize_blob_filenames_default_off(transmute_settings):
+    assert transmute_settings.sanitize_blob_filenames is False
+
+
+def test_settings_sanitize_blob_filenames_on(transmute_settings):
+    transmute_settings.steps["blobs"]["sanitize_filenames"] = True
+    assert transmute_settings.sanitize_blob_filenames is True

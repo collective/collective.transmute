@@ -1,0 +1,1 @@
+Added the `[steps.blobs] sanitize_filenames` setting. When enabled, exported blobs are written under a lowercase ASCII file name with accents and special characters replaced, and `blob_path` points to it, while `filename` keeps the original name. Off by default, so existing exports do not change. @ericof

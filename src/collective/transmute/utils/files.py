@@ -20,7 +20,9 @@ import aiofiles
 import csv
 import json
 import orjson
+import re
 import shutil
+import unicodedata
 
 
 SUFFIX = ".json"
@@ -237,7 +239,78 @@ async def json_reader(
             yield filename, orjson.loads(data.decode("utf-8"))
 
 
-async def export_blob(field: str, blob: dict, content_path: Path, item_id: str) -> dict:
+def _ascii_slug(text: str) -> str:
+    """
+    Turn text into a lowercase ASCII slug of ``a-z``, ``0-9``, ``.``, ``_`` and ``-``.
+
+    Accents are stripped, every other character is replaced by ``-``, repeated
+    ``-`` are collapsed, and leading or trailing separators are removed.
+
+    Parameters
+    ----------
+    text : str
+        The text to convert.
+
+    Returns
+    -------
+    str
+        The slug, possibly empty when nothing usable is left.
+
+    Example
+    -------
+    .. code-block:: pycon
+
+        >>> _ascii_slug('Ofício nº 183_2013 - TCU')
+        'oficio-no-183_2013-tcu'
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    ascii_text = "".join(char for char in decomposed if not unicodedata.combining(char))
+    slug = re.sub(r"[^a-z0-9._-]+", "-", ascii_text.lower())
+    slug = re.sub(r"-{2,}", "-", slug)
+    return slug.strip("._-")
+
+
+def sanitize_filename(filename: str, fallback: str) -> str:
+    """
+    Build a file name that is safe to write to disk.
+
+    The stem becomes a lowercase ASCII slug and the extension is kept, lowercased.
+    When nothing usable is left of the stem, the slug of ``fallback`` (the item id)
+    is used instead, followed by the extension.
+
+    Parameters
+    ----------
+    filename : str
+        The original file name.
+    fallback : str
+        The name to use for the stem when the original stem has no usable characters.
+
+    Returns
+    -------
+    str
+        The sanitized file name.
+
+    Example
+    -------
+    .. code-block:: pycon
+
+        >>> sanitize_filename('EST_Estatuto.Social.pdf', 'item-1')
+        'est_estatuto.social.pdf'
+    """
+    path = Path(filename)
+    suffix = _ascii_slug(path.suffix.lstrip("."))
+    extension = f".{suffix}" if suffix else ""
+    stem = _ascii_slug(path.stem) or _ascii_slug(fallback)
+    return f"{stem}{extension}"
+
+
+async def export_blob(
+    field: str,
+    blob: dict,
+    content_path: Path,
+    item_id: str,
+    sanitize_filenames: bool = False,
+) -> dict:
     """
     Export a binary blob to disk and update its metadata.
 
@@ -251,6 +324,9 @@ async def export_blob(field: str, blob: dict, content_path: Path, item_id: str) 
         The parent content path.
     item_id : str
         The item identifier.
+    sanitize_filenames : bool, optional
+        Write the blob under a sanitized file name (see :func:`sanitize_filename`).
+        The ``filename`` in the metadata is never changed. Default is ``False``.
 
     Returns
     -------
@@ -259,6 +335,8 @@ async def export_blob(field: str, blob: dict, content_path: Path, item_id: str) 
     """
     await makedirs(content_path / field, exist_ok=True)
     filename = blob["filename"] or item_id
+    if sanitize_filenames:
+        filename = sanitize_filename(filename, item_id)
     data = b64decode(blob.pop("data").encode("utf-8"))
     filepath: Path = content_path / field / filename
     async with aiofiles.open(filepath, "wb") as f:
@@ -267,7 +345,11 @@ async def export_blob(field: str, blob: dict, content_path: Path, item_id: str) 
     return blob
 
 
-async def export_item(item: t.PloneItem, parent_folder: Path) -> t.ItemFiles:
+async def export_item(
+    item: t.PloneItem,
+    parent_folder: Path,
+    sanitize_filenames: bool = False,
+) -> t.ItemFiles:
     """
     Export an item and its blobs to disk.
 
@@ -277,6 +359,8 @@ async def export_item(item: t.PloneItem, parent_folder: Path) -> t.ItemFiles:
         The item to export.
     parent_folder : Path
         The parent folder for the item.
+    sanitize_filenames : bool, optional
+        Write blobs under sanitized file names. Default is ``False``.
 
     Returns
     -------
@@ -291,7 +375,9 @@ async def export_item(item: t.PloneItem, parent_folder: Path) -> t.ItemFiles:
     data_path: Path = content_folder / "data.json"
     blobs = item.pop("_blob_files_", {}) or {}
     for field, value in blobs.items():
-        blob = await export_blob(field, value, content_folder, item_id)
+        blob = await export_blob(
+            field, value, content_folder, item_id, sanitize_filenames
+        )
         blob_files.append(blob["blob_path"])
         item[field] = blob
     await makedirs(content_folder, exist_ok=True)

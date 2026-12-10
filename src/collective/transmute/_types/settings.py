@@ -108,3 +108,8 @@ class TransmuteSettings:
     def paths_filter_allowed(self) -> set[str]:
         """Return list of allowed paths."""
         return self.paths["filter"]["allowed"]
+
+    @property
+    def sanitize_blob_filenames(self) -> bool:
+        """Whether blobs are written under sanitized file names."""
+        return bool(self.steps.get("blobs", {}).get("sanitize_filenames", False))
