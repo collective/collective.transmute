@@ -367,6 +367,12 @@ drop = []
 : List of path prefixes to exclude. Items under these prefixes are dropped.
   Default: `[]`
 
+A prefix matches on whole path segments: it matches the item at that path and every item below it,
+but not a sibling that only shares its first characters. With `drop = ["/agendas/videoconferencia"]`,
+`/agendas/videoconferencia/event` is dropped and `/agendas/videoconferencia-2020-04-03` is kept.
+A trailing `/` is ignored, so `/agendas/videoconferencia/` behaves like `/agendas/videoconferencia`,
+and the root prefix `/` matches every path.
+
 ```{list-table} Used by
 :header-rows: 1
 :widths: 60 40

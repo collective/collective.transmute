@@ -10,11 +10,46 @@ from collections import defaultdict
 from collective.transmute import _types as t
 
 
+def _matches_prefix(path: str, prefix: str) -> bool:
+    """
+    Check if a path is the prefix itself or lies below it, on whole segments.
+
+    A trailing ``/`` on the prefix is ignored, so ``/a/`` behaves like ``/a``.
+    The root prefix ``/`` matches every path.
+
+    Parameters
+    ----------
+    path : str
+        The path to check.
+    prefix : str
+        The path prefix to match against.
+
+    Returns
+    -------
+    bool
+        True if ``path`` equals ``prefix`` or starts with ``prefix + "/"``.
+
+    Example
+    -------
+    .. code-block:: pycon
+
+        >>> _matches_prefix('/a/bc', '/a/b')
+        False
+    """
+    base = prefix.rstrip("/")
+    if not base:
+        return True
+    return path == base or path.startswith(f"{base}/")
+
+
 def _is_valid_path(
     path: str, allowed: set[str], drop: set[str], dropped_by_path_prefix: dict
 ) -> bool:
     """
     Check if a path is allowed to be processed based on allowed and drop prefixes.
+
+    A prefix matches the path itself and anything below it, never a sibling that
+    only shares its first characters.
 
     Parameters
     ----------
@@ -41,13 +76,13 @@ def _is_valid_path(
     """
     status = True
     for prefix in drop:
-        if path.startswith(prefix):
+        if _matches_prefix(path, prefix):
             dropped_by_path_prefix[prefix] += 1
             return False
     if allowed:
         status = False
         for prefix in allowed:
-            if path.startswith(prefix):
+            if _matches_prefix(path, prefix):
                 return True
     return status
 

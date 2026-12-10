@@ -1,0 +1,1 @@
+Fixed `paths.filter.drop` and `paths.filter.allowed` matching sibling paths that share a prefix: a prefix now matches the path itself and the paths below it, so `/agendas/videoconferencia` no longer drops `/agendas/videoconferencia-presidencia-2020-04-03`. @ericof
